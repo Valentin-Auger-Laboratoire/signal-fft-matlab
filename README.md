@@ -1,154 +1,6 @@
 # signal-fft-matlab
 
-*[English version below](#english)*
-
-## Français
-
-### Objectif
-
-Simuler une **chaîne de mesure** sous MATLAB : un capteur fournit un signal, et la chaîne lui fait subir une **déformation** (offset, gain, non-linéarité). On cherche à **estimer** les paramètres de cette déformation, notamment par analyse **FFT**, puis à **corriger** le signal pour retrouver le signal d'origine.
-
-Le signal de référence dure 1 s. Il est composé d'une valeur moyenne et d'une somme d'harmoniques :
-
-s(t) = M + Σ Ai · sin(2π · Fi · t)
-
-### Déformations modélisées
-
-| Choix | Déformation | Modèle (`deform_signal`) |
-|---|---|---|
-| 1 | Offset | `sd = s + P0` |
-| 2 | Gain | `sd = P1 · s` |
-| 3 | Gain puis offset | `sd = P1 · s + P0` |
-| 4 | Offset puis gain | `sd = P1 · (s + P0)` |
-| 5 | Exponentielle | `sd = P0 · exp(P1 · s)` |
-| 6 | Logarithme | `sd = P0 + P1 · sign(s) · log(1 + \|s\|)` |
-
-### Méthode
-
-- **Offset** : on part du signal centré, dont la raie à 0 Hz est nulle. Après déformation, la partie réelle de la raie à 0 Hz (c'est-à-dire la moyenne) donne directement P0, avec son signe.
-- **Gain** : on ajoute +1 au signal centré pour disposer d'une composante continue connue. Le rapport des raies à 0 Hz (déformé / base) donne P1 : son module donne |P1| et sa phase (0 ou π) donne le signe.
-- **Gain + offset, offset + gain** : le gain est mesuré sur le pic alternatif dominant (f > 0 Hz), où l'offset n'agit pas, avec la même règle module/phase. L'offset est ensuite déduit de la composante continue.
-- **Exponentielle** : on linéarise avec ln|sd| = ln|P0| + P1 · s.
-  - Comme la référence est centrée, la moyenne donne ln|P0|.
-  - La valeur efficace et la phase sur l'harmonique dominante, comparées à celles connues de la référence (Ai, Fi), donnent P1.
-- **Logarithme** : la partie logarithmique est impaire et la référence est antisymétrique sur une seconde, donc la moyenne du signal déformé donne P0.
-  - Le signe de P1 se lit sur la phase de l'harmonique dominante.
-  - Le module |P1| est l'unique valeur pour laquelle le signal reconstruit retrouve la valeur efficace de la référence. Il est obtenu avec `fzero`.
-- **Correction** : on applique la transformation inverse avec les paramètres estimés.
-
-Les estimations n'utilisent jamais les vrais paramètres. Pour l'exponentielle et le logarithme, elles n'utilisent pas non plus le signal de base, seulement ses caractéristiques connues (Ai, Fi). Ces estimations supposent :
-- des fréquences Fi entières et distinctes ;
-- des fréquences strictement comprises entre 0 et fe/2 ;
-- une durée de 1 s.
-
-### Utilisation
-
-Il faut MATLAB **R2016b ou plus récent**. **Aucune toolbox** n'est nécessaire.
-
-```matlab
-demo
-```
-
-`demo.m` génère le signal et applique chacune des 6 déformations, d'abord avec des paramètres positifs, puis avec des paramètres négatifs. Pour chaque cas, il estime les paramètres, corrige le signal et ouvre une figure en trois parties :
-- le signal de base et le signal déformé ;
-- les spectres ;
-- la correction.
-
-Un tableau récapitulatif des paramètres vrais et estimés, avec l'erreur de reconstruction, s'affiche dans la console.
-
-Chaque correcteur peut aussi être appelé seul :
-
-```matlab
-[s_base, s_deforme, s_corrige, gain, offset] = correcteGAIN_OFFSET(2, [5 3 2], [4 6 7], 100, -4, -1.5);
-```
-
-| Fichier | Rôle |
-|---|---|
-| `gene_signal.m` | Génération du signal de référence |
-| `deform_signal.m` | Les 6 déformations |
-| `correcteOFFSET.m`, `correcteGAIN.m`, `correcteGAIN_OFFSET.m`, `correcteOFFSET_GAIN.m` | Estimation et correction des déformations linéaires |
-| `correcteExponentielle.m`, `correcteLogarithmique.m` | Estimation et correction des déformations non linéaires |
-| `echelle_reference.m` | Facteur d'échelle signé par rapport à la référence (valeur efficace et phase) |
-| `trace_resultats.m` | Tracés communs : spectres et correction |
-| `demo.m` | Démonstration complète sans interface |
-| `ihm_code.m` | Interface App Designer (code extrait) |
-
-### Images
-
-Ces captures proviennent de l'interface d'origine, avant les corrections listées plus bas.
-
-**Spectre FFT du signal** (raie dominante à 4 Hz)
-
-![Spectre FFT](images/spectre-fft.png)
-
-**Correction d'un gain** : signal d'origine (bleu pointillé) et signal corrigé (vert)
-
-![Correction du gain](images/correction-gain.png)
-
-**Rapport d'analyse exporté** : signal original, signal déformé, spectre et signal corrigé
-
-![Rapport d'analyse](images/rapport-analyse.png)
-
-### Interface App Designer
-
-`ihm_code.m` contient le code extrait de l'application App Designer, alignée sur les fonctions corrigées. Il se lance avec `ihm_code` (MATLAB R2019b ou plus récent pour `tiledlayout` et `exportgraphics`, utilisés par l'export PDF). Les éléments décoratifs (images, son) ont été retirés : il ne reste que les graphiques, les curseurs, les boutons et les champs.
-
-Le fichier .mlapp n'est pas publié car il intègre des visuels sous droits ; une version nettoyée sera ajoutée.
-
-L'interface comporte 7 onglets :
-
-| Onglet | Contenu |
-|---|---|
-| **Accueil** | Titre du projet et résumé des onglets |
-| **Signal** | Curseurs M, A1–A3, f1–f3 et fe ; tracé du signal de référence |
-| **Erreur** | Choix de la déformation, linéaire (OFFSET, Gain, Gain + OFFSET, OFFSET + Gain) ou non linéaire (exponentielle, logarithmique), réglage de P0/P1, tracé du signal d'origine et du signal déformé |
-| **FFT** | Spectre du signal et fréquence fondamentale (raie dominante hors 0 Hz) |
-| **Estimation** | Choix du correcteur, spectres du signal de base et du signal déformé, valeurs estimées de P0 et P1 |
-| **Correction** | Signal d'origine et signal corrigé |
-| **Option** | Mode debug (figures supplémentaires : signal généré, signal déformé, composantes f1, f2, f3), export CSV (temps et signal déformé) et export PDF (rapport A4 avec les quatre graphiques) |
-
-**Écarts entre l'IHM d'origine et les fonctions corrigées**, repris dans `ihm_code.m` :
-
-1. **Ordre des paramètres non linéaires** : l'onglet Estimation appelait `correcteExponentielle(..., lambda, mu, ...)` et `correcteLogarithmique(..., lambda, mu, ...)`, alors que l'onglet Erreur passait `deform_signal(s, choix, mu, lambda)`. Les deux onglets utilisent maintenant `(P0, P1)` dans l'ordre de `deform_signal`. Les curseurs μ et λ sont renommés P0 et P1.
-2. **Sorties des correcteurs non linéaires** : ils renvoient `[P0_estime, P1_estime]` et non plus `[lambda, mu]`. Les champs « OFFSET estimer » et « GAIN estimer » deviennent « P0 estimé » et « P1 estimé » (pour les déformations linéaires, P0 est l'offset et P1 le gain). Le contournement `double(real(lambda_m(1)))`, qui masquait les valeurs complexes de l'ancien logarithme, est supprimé.
-3. **Fonction `spectre` absente du dépôt** : l'onglet FFT appelait `spectre(ax, s, fe)`. Le calcul est intégré à `ihm_code.m`, avec un spectre normalisé par N comme dans `trace_resultats.m`.
-4. **Erreurs explicites** : les correcteurs signalent maintenant un gain nul, un P0 nul (exponentielle) ou l'absence d'harmonique. L'IHM les intercepte et les affiche dans une boîte de dialogue.
-5. **Hypothèses des estimateurs** : les fréquences Fi sont arrondies à l'entier (curseurs de 1 à 10 Hz) ; fe est arrondie et limitée à 25–200 Hz au lieu de 0–100 Hz (fe = 0 était remplacée par 1). Les valeurs par défaut sont celles de `demo.m` (M = 2, Ai = [5 3 2], Fi = [4 6 7], fe = 100) au lieu de zéro.
-6. **Libellés** : « OSSFET » devient « OFFSET » (boutons, curseur et tests du `switch`), et « Exporter un .cvs » devient « Exporter un .csv ».
-7. **Divers** : la FFT était recalculée deux fois à chaque changement de curseur ; les callbacks vides sont supprimés ; la classe est renommée `ihm_code` pour correspondre au nom du fichier.
-
-### Contexte
-
-Ce projet a été réalisé en équipe de trois dans le cadre de l'ECUE 325 à l'EPISEN.
-
-### Bugs corrigés après le rendu
-
-1. **Composante continue sans signe** : `abs(fft(...))` perdait le signe de la raie à 0 Hz. Un offset de −2 était ainsi mesuré à +2, et un gain de −3 à +3. La composante continue est désormais lue avec `real(fft(...))`, c'est-à-dire la moyenne.
-2. **Signe du gain** : il est maintenant déterminé par la phase du rapport des raies (0 ou π).
-3. **Exponentielle** :
-   - le correcteur supposait `exp(λ·s) + μ` alors que `deform_signal` appliquait `P0·exp(P1·s)` ;
-   - l'estimation utilisait la vraie valeur de λ.
-
-   Les deux utilisent désormais le même modèle, linéarisé par ln|sd|.
-4. **Logarithme** :
-   - `log(s)` d'un signal centré produisait des valeurs complexes ;
-   - le correcteur supposait un autre modèle ;
-   - la correction utilisait `sign(s_base)`, c'est-à-dire le signal d'origine.
-
-   Le modèle est remplacé par un logarithme symétrique inversible, commun aux deux fonctions, et l'estimation se fait sans le signal de base.
-5. **Tracé « Origine »** : il affichait le signal non centré, de moyenne M, et non le signal de base réellement déformé puis corrigé. Les courbes paraissaient donc décalées même quand la correction était parfaite.
-6. **Tracés dupliqués** : le code de tracé, répété dans les six correcteurs, est factorisé dans `trace_resultats.m`.
-7. **Robustesse** :
-   - un gain nul ou l'absence d'harmonique provoque désormais un message d'erreur explicite au lieu d'un `NaN` ;
-   - les paramètres des déformations non linéaires s'appellent P0/P1, comme dans `deform_signal`.
-
----
-
-<a id="english"></a>
-
-## English
-
-### Goal
+## Goal
 
 Simulate a **measurement chain** in MATLAB: a sensor produces a signal, and the chain applies a **distortion** to it (offset, gain, non-linearity). The goal is to **estimate** the distortion parameters, mainly through **FFT** analysis, then **correct** the signal to recover the original.
 
@@ -156,7 +8,7 @@ The reference signal lasts 1 s. It is made of a mean value plus a sum of harmoni
 
 s(t) = M + Σ Ai · sin(2π · Fi · t)
 
-### Modelled distortions
+## Modelled distortions
 
 | Choice | Distortion | Model (`deform_signal`) |
 |---|---|---|
@@ -167,7 +19,7 @@ s(t) = M + Σ Ai · sin(2π · Fi · t)
 | 5 | Exponential | `sd = P0 · exp(P1 · s)` |
 | 6 | Logarithm | `sd = P0 + P1 · sign(s) · log(1 + \|s\|)` |
 
-### Method
+## Method
 
 - **Offset**: the base signal is centred, so its 0 Hz bin is zero. After distortion, the real part of the 0 Hz bin (that is, the mean) gives P0 directly, sign included.
 - **Gain**: +1 is added to the centred signal so that its DC component is known. The ratio of the 0 Hz bins (distorted / base) gives P1: its magnitude gives |P1| and its phase (0 or π) gives the sign.
@@ -185,7 +37,7 @@ The estimators never use the true parameters. For the exponential and logarithm 
 - frequencies strictly between 0 and fe/2;
 - a duration of 1 s.
 
-### Usage
+## Usage
 
 Requires MATLAB **R2016b or later**. **No toolbox** is needed.
 
@@ -217,7 +69,7 @@ Each corrector can also be called on its own:
 | `demo.m` | Full demonstration without a GUI |
 | `ihm_code.m` | App Designer interface (extracted code) |
 
-### Images
+## Images
 
 These screenshots come from the original interface, before the fixes listed below.
 
@@ -225,7 +77,7 @@ These screenshots come from the original interface, before the fixes listed belo
 - `images/correction-gain.png`: gain correction, original signal (dashed blue) vs corrected signal (green)
 - `images/rapport-analyse.png`: exported analysis report (original, distorted, spectrum, corrected)
 
-### App Designer interface
+## App Designer interface
 
 `ihm_code.m` contains the code extracted from the App Designer application, aligned with the fixed functions. Run it with `ihm_code` (MATLAB R2019b or later for `tiledlayout` and `exportgraphics`, used by the PDF export). Decorative elements (images, sound) have been removed: only the plots, sliders, buttons and fields remain.
 
@@ -253,11 +105,11 @@ The interface has 7 tabs:
 6. **Labels**: "OSSFET" becomes "OFFSET" (buttons, slider and `switch` cases), and "Exporter un .cvs" becomes "Exporter un .csv".
 7. **Miscellaneous**: the FFT was computed twice on every slider change; empty callbacks are removed; the class is renamed `ihm_code` to match the file name.
 
-### Context
+## Context
 
 This project was carried out by a team of three as part of course unit ECUE 325 at EPISEN.
 
-### Bugs fixed after submission
+## Bugs fixed after submission
 
 1. **Unsigned DC component**: `abs(fft(...))` lost the sign of the 0 Hz bin. An offset of −2 was measured as +2, and a gain of −3 as +3. The DC component is now read with `real(fft(...))`, that is, the mean.
 2. **Gain sign**: now given by the phase of the bin ratio (0 or π).
